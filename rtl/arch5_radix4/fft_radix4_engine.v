@@ -241,7 +241,7 @@ module fft_radix4_engine #(
             state <= S_IDLE; load_cnt<=0; stage<=0; bf_idx<=0; bank_sel<=1'b0;
             unload_cnt<=0; tw_req<=1'b0; busy<=1'b0; frame_done<=1'b0;
             out_real<=0; out_imag<=0; out_valid<=1'b0; out_last<=1'b0;
-            issued<=0; retired<=0;
+            issued<=0; retired<=0; issuing<=1'b0;
         end else if (clk_en) begin
             frame_done <= 1'b0;
             tw_req <= 1'b0;
@@ -271,6 +271,7 @@ module fft_radix4_engine #(
                             bank_sel <= 1'b0;     // source = bank0 for stage 0
                             issued   <= 0;
                             retired  <= 0;
+                            issuing  <= 1'b1;     // arm issuing for stage 0
                             state    <= S_COMPUTE;
                         end else load_cnt <= load_cnt + 1'b1;
                     end
