@@ -232,8 +232,7 @@ module fft_radix4_engine #(
     //-------------------------------------------------------------------------
     // Count of butterfly results still in flight, so we know when a stage drains
     reg [ADDR_WIDTH:0] issued, retired;
-    wire stage_issue_done = (bf_idx == BF_PER_STAGE-1);
-    wire stage_drained    = (issued == retired) && (state == S_COMPUTE);
+    reg                issuing;   // high while butterflies remain to be issued
 
     assign in_ready = (state == S_LOAD) || (state == S_IDLE);
 
@@ -278,12 +277,15 @@ module fft_radix4_engine #(
                 end
                 //-------------------------------------------------------------
                 S_COMPUTE: begin
-                    // Issue one butterfly per cycle until the stage is issued
-                    if (bf_idx < BF_PER_STAGE) begin
+                    // Issue one butterfly per cycle while butterflies remain.
+                    if (issuing) begin
                         tw_req <= 1'b1;
                         issued <= issued + 1'b1;
-                        if (stage_issue_done) bf_idx <= bf_idx; // hold; advance handled below
-                        bf_idx <= bf_idx + 1'b1;
+                        if (bf_idx == BF_PER_STAGE-1) begin
+                            issuing <= 1'b0;          // last butterfly issued
+                        end else begin
+                            bf_idx <= bf_idx + 1'b1;
+                        end
                     end
 
                     // Retire: when a butterfly result is valid, write 4 results
@@ -303,14 +305,16 @@ module fft_radix4_engine #(
                         end
                     end
 
-                    // End of stage: all 256 issued and all retired
-                    if ((bf_idx >= BF_PER_STAGE) && (issued == retired) && (issued != 0)) begin
+                    // End of stage: all butterflies issued and all retired.
+                    if (!issuing && (issued == BF_PER_STAGE) && (retired == BF_PER_STAGE)) begin
                         issued  <= 0;
                         retired <= 0;
                         bf_idx  <= 0;
+                        issuing <= 1'b1;              // arm next stage
                         bank_sel <= ~bank_sel;        // swap source/dest banks
                         if (stage == NUM_STAGES-1) begin
                             unload_cnt <= 0;
+                            issuing <= 1'b0;          // no issuing during unload
                             state <= S_UNLOAD;
                         end else begin
                             stage <= stage + 1'b1;
